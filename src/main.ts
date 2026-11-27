@@ -1,6 +1,17 @@
 import { backupFileName, makeBackup, parseBackup } from './backup';
 import { HeKeyboard, type LogEntry } from './hid';
 import {
+  applyProfileColors,
+  applyProfileRT,
+  deleteProfile,
+  listProfiles,
+  makeProfile,
+  parseProfile,
+  profileFileName,
+  storeProfile,
+  type ProfileFile,
+} from './profile';
+import {
   FN_KEY_INDEX,
   MODIFIERS,
   PICKER_GROUPS,
@@ -511,6 +522,7 @@ function render(): void {
   renderAssign();
   renderLightEditor();
   renderPaint();
+  renderProfiles();
   renderTop();
 }
 
@@ -1061,6 +1073,129 @@ $('btn-kc-paint').onclick = () => {
 };
 $('btn-kc-clear').onclick = () => paint({ r: 0, g: 0, b: 0 });
 $('btn-kc-custom').onclick = () => editLight((s) => (s.effect = CUSTOM_EFFECT));
+
+// ------------------------------------------------------------------ profiles
+
+/** Profiles are kept per keyboard PID (switch type / layout differ between models). */
+const profilePid = (): number => kb.productId ?? (model === MODELS[0x8051] ? 0x8051 : 0x8030);
+
+function download(name: string, data: unknown): void {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderProfiles(): void {
+  const list = $('profile-list');
+  const items = listProfiles(localStorage, profilePid());
+  list.replaceChildren();
+  if (!items.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = 'No saved profiles yet.';
+    list.appendChild(li);
+  }
+  for (const p of items) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'pname';
+    name.textContent = p.name;
+    name.title = p.name;
+    const date = document.createElement('span');
+    date.className = 'pdate';
+    date.textContent = p.createdAt.slice(0, 10);
+    const mk = (label: string, fn: () => void) => {
+      const b = document.createElement('button');
+      b.className = 'small';
+      b.textContent = label;
+      b.disabled = busy;
+      b.onclick = fn;
+      return b;
+    };
+    li.append(
+      name,
+      date,
+      mk('Load', () => void withBusy(() => loadProfile(p))),
+      mk('Export', () => download(profileFileName(p), p)),
+      mk('Delete', () => {
+        if (!confirm(`Delete the saved profile "${p.name}" from this browser? (The keyboard is not changed.)`)) return;
+        deleteProfile(localStorage, profilePid(), p.name);
+        render();
+      }),
+    );
+    list.appendChild(li);
+  }
+  ($('btn-profile-save') as HTMLButtonElement).disabled = busy;
+}
+
+/** Fill the editor from a profile. Nothing is sent: Write does that, with every validator. */
+async function loadProfile(file: ProfileFile): Promise<void> {
+  const p = await parseProfile(JSON.stringify(file)); // re-check stored data too
+  if (p.productId !== profilePid()) {
+    throw new Error(`Profile "${p.name}" is for PID 0x${p.productId.toString(16)}, this keyboard is 0x${profilePid().toString(16)}.`);
+  }
+  rt = applyProfileRT(baseline, p.data.rt);
+  if (!boardTables.keymap) boardTables.keymap = new Uint8Array(512); // offline: compare against "no remaps"
+  kmWork.keymap = p.data.keymap.slice();
+  if (p.data.keyColors) {
+    if (!boardTables.colors) boardTables.colors = new Uint8Array(512);
+    colorWork = applyProfileColors(p.data.keyColors);
+  }
+  if (p.data.lighting) {
+    if (p.data.colorKnown) {
+      lightWork = { ...p.data.lighting };
+      colorKnown = true;
+    } else {
+      lightWork = lightingFromBackup(p.data.lighting, lightWork); // colour unknown in the profile: keep current
+    }
+  }
+  const n = (f: (i: number) => boolean) => KEYS.filter((k) => f(k.idx)).length;
+  banner(
+    `Profile "${p.name}" loaded into the editor: ${n(isDirty)} RT, ${n((i) => kmDirty('keymap', i))} keymap and ` +
+      `${n(kcDirty)} key-colour change(s)${lightDirty() ? ', lighting differs' : ''} compared with the board. ` +
+      'Nothing has been sent. Click Write to apply.',
+    'info',
+  );
+  addLog({ time: Date.now(), kind: 'info', text: `profile loaded into editor: ${p.name}` });
+}
+
+$('btn-profile-save').onclick = () =>
+  withBusy(async () => {
+    const name = ($('profile-name') as HTMLInputElement).value;
+    const existing = listProfiles(localStorage, profilePid()).some((p) => p.name === name.trim());
+    if (existing && !confirm(`Overwrite the saved profile "${name.trim()}"?`)) return;
+    const f = await makeProfile(name, profilePid(), {
+      rt,
+      keymap: kmWork.keymap ?? new Uint8Array(512),
+      ...(colorWork && { keyColors: colorWork }),
+      ...(lightWork && { lighting: lightWork, colorKnown }),
+    });
+    storeProfile(localStorage, profilePid(), f);
+    ($('profile-name') as HTMLInputElement).value = '';
+    banner(
+      `Saved profile "${f.name}" in this browser` +
+        (lightWork && !colorKnown ? ' (lighting colour unknown, so it was not saved; loading keeps the current colour)' : '') + '.',
+      'info',
+    );
+  });
+
+const profileInput = $<HTMLInputElement>('file-profile');
+$('btn-profile-import').onclick = () => profileInput.click();
+profileInput.onchange = () =>
+  withBusy(async () => {
+    const f = profileInput.files?.[0];
+    profileInput.value = '';
+    if (!f) return;
+    const text = await f.text();
+    const p = await parseProfile(text);
+    if (p.productId !== profilePid()) throw new Error(`This profile is for PID 0x${p.productId.toString(16)}, this keyboard is 0x${profilePid().toString(16)}.`);
+    if (listProfiles(localStorage, profilePid()).some((x) => x.name === p.name) && !confirm(`A profile named "${p.name}" exists. Replace it?`)) return;
+    storeProfile(localStorage, profilePid(), JSON.parse(text) as ProfileFile);
+    banner(`Imported profile "${p.name}". Click Load to put it in the editor.`, 'info');
+  });
 
 // ------------------------------------------------------------------ packet log
 

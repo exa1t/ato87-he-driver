@@ -40,6 +40,14 @@ npm run build    # type-check + production build into dist/
 - Recovery: the **Factory reset** button (`AA 0F FF`, type `RESET` to confirm), or the official
   site → Reset.
 
+## Profiles vs backups
+
+- **Backup:** an exact snapshot of the board, for recovery. Lighting colour/rainbow are never restored
+  from a backup, because this firmware does not report them.
+- **Profile:** a named setup taken from the editor (RT, keymap, per-key colours, lighting including
+  the colour when known). It's saved in the browser and can be exported/imported as JSON. Loading only
+  fills the editor; Write applies it, and the board's switch type is always kept.
+
 ## Layout
 
 | File | Role |
@@ -51,6 +59,7 @@ npm run build    # type-check + production build into dist/
 | `src/lighting.ts` | Lighting effect + per-key colours: encode/decode, validators, firmware quirks |
 | `src/backup.ts` | Backup files v2 (RT + keymaps + lighting) with SHA-256; v1 still loads |
 | `scripts/hw.ts` | Terminal hardware-test runner (node-hid + the driver's own code); stages in the file header |
+| `src/profile.ts` | Profiles: named setups from the editor, saved in the browser and as JSON files (import/export) |
 | `src/fake-board.ts` | Simulated ATO87 used by `hid.test.ts` (test-only, not bundled) |
 | `src/main.ts` | UI |
 | `analysis/` | Prettified vendor bundles (reference only, not shipped) |

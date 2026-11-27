@@ -147,5 +147,12 @@ body:not([data-view='lighting']) .lighting-only { display: none; }
 .mods { display: grid; grid-template-columns: repeat(4, auto); gap: 0 8px; font-size: 12px; }
 .mods .check { margin: 3px 0; }
 .key.lit.unlit { background: #15181d !important; }
+.profile-save { display: flex; gap: 6px; }
+.profile-save input { flex: 1; min-width: 0; padding: 6px; background: #262b33; color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.profile-list { list-style: none; padding: 0; margin: 8px 0; }
+.profile-list li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #20242b; }
+.profile-list li .pname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-list li .pdate { color: var(--muted); font-size: 11px; }
+.profile-list .empty { color: var(--muted); font-size: 12px; border: 0; }
 .key.lit.unlit .lbl { color: #6f7782; text-shadow: none; }
 #kc-edit .color-row { flex-wrap: wrap; gap: 8px; }

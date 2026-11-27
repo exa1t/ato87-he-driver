@@ -138,6 +138,20 @@
         </div>
         <p id="dirty-info" class="muted edit-only"></p>
 
+        <section id="profiles" class="edit-only">
+          <h2>Profiles</h2>
+          <div class="profile-save">
+            <input id="profile-name" type="text" maxlength="40" placeholder="Profile name, e.g. Gaming" />
+            <button id="btn-profile-save">Save current</button>
+          </div>
+          <ul id="profile-list" class="profile-list"></ul>
+          <div class="write-row">
+            <button id="btn-profile-import" class="small">Import profile…</button>
+            <input type="file" id="file-profile" accept=".json,application/json" hidden />
+          </div>
+          <p class="muted hint">A profile is what the editor shows (incl. unwritten changes and the lighting colour). Loading fills the editor; Write sends it.</p>
+        </section>
+
         <h2 class="edit-only">Backup</h2>
         <div class="write-row backup-row edit-only">
           <button id="btn-backup-save" disabled title="Read from the board first">Save backup</button>
