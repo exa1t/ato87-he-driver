@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ATO87 HE Driver</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>ATO87 HE <span class="sub">custom driver</span></h1>
+      <div class="conn">
+        <span id="status" class="pill">disconnected</span>
+        <button id="btn-connect">Connect</button>
+        <button id="btn-disconnect" hidden>Disconnect</button>
+        <button id="btn-read" disabled>Read from board</button>
+        <label class="mode" title="Dry-run: reads go to the board, writes are only logged">
+          <input type="checkbox" id="chk-dry" checked /> Dry-run
+        </label>
+      </div>
+    </header>
+
+    <div id="banner" class="banner" hidden></div>
+
+    <main>
+      <section class="board-wrap">
+        <div class="view-tabs" role="tablist">
+          <button class="tab" data-view="perf">Performance</button>
+          <button class="tab" data-view="keymap">Keymap</button>
+          <button class="tab" data-view="fn">Fn layer</button>
+          <button class="tab" data-view="lighting">Lighting</button>
+          <span class="muted hint">The Fn layer is view-only.</span>
+        </div>
+        <div class="board-toolbar">
+          <span id="source" class="muted"></span>
+          <span class="spacer"></span>
+          <button id="btn-all" class="small">Select all</button>
+          <button id="btn-none" class="small">Select none</button>
+          <span class="muted hint">click · ctrl/shift-click to add · drag to paint</span>
+        </div>
+        <div id="board" class="board"></div>
+        <div class="legend">
+          <span class="lg-act">number = actuation (mm)</span>
+          <span class="lg-rt">↓/↑ = RT press / release (mm)</span>
+          <span class="lg-depth"><i class="swatch shallow"></i>shallow → <i class="swatch deep"></i>deep actuation</span>
+          <span class="lg-dirty"><i class="swatch dirty"></i>dashed orange + dot = changed, not written</span>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <h2 class="perf-only">Selected: <span id="sel-count">0</span></h2>
+        <fieldset id="controls" class="perf-only" disabled>
+          <div class="ctl">
+            <label for="act">Actuation point <b id="act-val"></b></label>
+            <input type="range" id="act" />
+          </div>
+          <label class="check"><input type="checkbox" id="rt-on" /> Rapid Trigger</label>
+          <div id="rt-box">
+            <label class="check"><input type="checkbox" id="rt-sep" /> Separate press / release</label>
+            <div class="ctl" id="row-both">
+              <label for="sens">Sensitivity <b id="sens-val"></b></label>
+              <input type="range" id="sens" />
+            </div>
+            <div class="ctl" id="row-press" hidden>
+              <label for="press">Press sensitivity <b id="press-val"></b></label>
+              <input type="range" id="press" />
+            </div>
+            <div class="ctl" id="row-release" hidden>
+              <label for="release">Release sensitivity <b id="release-val"></b></label>
+              <input type="range" id="release" />
+            </div>
+            <label class="check" title="RT active over the whole travel, not only past the actuation point">
+              <input type="checkbox" id="rt-full" /> Full-travel RT
+            </label>
+            <p id="rt-warn" class="warn" hidden>Below 0.05 mm, finger jitter may register as a release.</p>
+          </div>
+        </fieldset>
+
+        <section id="assign" class="keymap-only">
+          <h2>Assign · selected <span id="assign-count">0</span></h2>
+          <p id="assign-current" class="muted"></p>
+          <label for="assign-key" class="muted">New function</label>
+          <select id="assign-key"></select>
+          <div id="assign-mods" class="mods" title="Hold these modifiers together with the key (e.g. Ctrl+C)"></div>
+          <p id="assign-note" class="warn" hidden></p>
+          <div class="write-row">
+            <button id="btn-assign-default">Reset to default</button>
+            <button id="btn-assign">Assign</button>
+          </div>
+        </section>
+
+        <section id="light-edit" class="lighting-only">
+          <h2>Lighting</h2>
+          <fieldset id="light-fields" disabled>
+            <label class="check"><input type="checkbox" id="light-on" /> Lighting on</label>
+            <label for="light-effect" class="muted">Effect</label>
+            <select id="light-effect"></select>
+            <div class="ctl" id="row-light-color">
+              <label for="light-color" id="light-color-label">Colour</label>
+              <div class="color-row">
+                <input type="color" id="light-color" />
+                <label class="check"><input type="checkbox" id="light-rainbow" /> Rainbow</label>
+              </div>
+            </div>
+            <div class="ctl" id="row-light-bright">
+              <label for="light-bright">Brightness <b id="light-bright-val"></b></label>
+              <input type="range" id="light-bright" min="1" max="5" step="1" />
+            </div>
+            <div class="ctl" id="row-light-speed">
+              <label for="light-speed">Speed <b id="light-speed-val"></b></label>
+              <input type="range" id="light-speed" min="1" max="5" step="1" />
+            </div>
+            <div class="ctl" id="row-light-dir">
+              <label for="light-dir">Direction</label>
+              <select id="light-dir">
+                <option value="1">← / ↑</option>
+                <option value="0">→ / ↓</option>
+              </select>
+            </div>
+          </fieldset>
+          <p id="light-status" class="muted"></p>
+        </section>
+
+        <section id="kc-edit" class="lighting-only">
+          <h2>Per-key colours · selected <span id="kc-count">0</span></h2>
+          <div class="color-row">
+            <input type="color" id="kc-color" value="#ff0000" />
+            <button id="btn-kc-paint">Paint selected</button>
+            <button id="btn-kc-clear">Clear selected</button>
+          </div>
+          <p id="kc-note" class="muted"></p>
+          <button id="btn-kc-custom" class="small">Use Custom effect</button>
+        </section>
+
+        <div class="write-row edit-only">
+          <button id="btn-revert" disabled>Revert changes</button>
+          <button id="btn-write" class="primary" disabled>Write</button>
+        </div>
+        <p id="dirty-info" class="muted edit-only"></p>
+
+        <h2 class="edit-only">Backup</h2>
+        <div class="write-row backup-row edit-only">
+          <button id="btn-backup-save" disabled title="Read from the board first">Save backup</button>
+          <button id="btn-backup-load">Load backup…</button>
+          <input type="file" id="file-backup" accept=".json,application/json" hidden />
+        </div>
+        <p id="backup-info" class="muted edit-only">Real writes are locked until you save a backup of the board.</p>
+
+        <h2>Board info</h2>
+        <dl id="info" class="info"><dt>—</dt><dd>not read yet</dd></dl>
+
+        <details class="danger">
+          <summary>Factory reset</summary>
+          <p>
+            Sends <code>AA 0F FF</code>, the same packet as the official site's Reset button. It resets
+            keymap, RT, lighting and macros. Calibration is kept.
+          </p>
+          <button id="btn-reset" disabled>Factory reset…</button>
+        </details>
+      </aside>
+    </main>
+
+    <section class="log-wrap">
+      <div class="log-head">
+        <h2>Packet log</h2>
+        <label class="check"><input type="checkbox" id="chk-rx" checked /> show RX</label>
+        <span id="stats" class="muted hint"></span>
+        <span class="spacer"></span>
+        <button id="btn-copy" class="small">Copy</button>
+        <button id="btn-clear" class="small">Clear</button>
+      </div>
+      <div id="log" class="log"></div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

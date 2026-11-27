@@ -1,0 +1,19 @@
+# build output / deps
+node_modules
+dist
+scripts/dist
+
+# the user's own keyboard data
+logs
+backups
+backup
+
+# Vendor code used only for reverse-engineering: NOT ours, never published
+analysis/
+vendor/
+app.*.js
+manifest.*.js
+vendor.*.js
+
+# local tool config
+.claude/
