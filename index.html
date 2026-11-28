@@ -4,187 +4,377 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ATO87 HE Driver</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <header>
-      <h1>ATO87 HE <span class="sub">custom driver</span></h1>
-      <div class="conn">
-        <span id="status" class="pill">disconnected</span>
-        <button id="btn-connect">Connect</button>
-        <button id="btn-disconnect" hidden>Disconnect</button>
-        <button id="btn-read" disabled>Read from board</button>
-        <label class="mode" title="Dry-run: reads go to the board, writes are only logged">
-          <input type="checkbox" id="chk-dry" checked /> Dry-run
-        </label>
+    <div class="app-shell">
+      <!-- Zone 1: Top Header & Sticky Safety/Write Bar -->
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true"></div>
+          <div>
+            <h1>ATO87 HE <span class="sub">custom driver</span></h1>
+          </div>
+        </div>
+
+        <div class="conn-cluster">
+          <span id="status" class="pill">disconnected</span>
+          <button id="btn-connect" class="btn-cta">Connect Board</button>
+          <button id="btn-disconnect" class="btn-ghost" hidden>Disconnect</button>
+          <button id="btn-read" class="btn-elevated" disabled>Read from board</button>
+
+          <label class="mode-pill" id="mode-pill" title="Dry-run: reads go to the board, writes are only logged">
+            <input type="checkbox" id="chk-dry" checked />
+            <span class="mode-dot"></span>
+            <span id="mode-label">Dry-run</span>
+          </label>
+        </div>
+
+        <nav class="utility-nav" aria-label="Utilities">
+          <button id="btn-open-profiles" class="btn-utility">Profiles</button>
+          <button id="btn-open-backup" class="btn-utility">
+            Backup <span id="backup-badge" class="badge-dot warn" title="Backup required before live write"></span>
+          </button>
+          <button id="btn-open-info" class="btn-utility">Board info</button>
+          <button id="btn-open-log" class="btn-utility">
+            Packet log <span id="log-count" class="count-chip">0</span>
+          </button>
+        </nav>
+      </header>
+
+      <div class="safety-bar" id="safety-bar">
+        <div class="safety-left">
+          <span id="safety-mode-tag" class="safety-tag dry">DRY-RUN SAFE</span>
+          <span id="backup-gate-text" class="safety-note">Read from board &amp; save backup to unlock live writes.</span>
+        </div>
+        <div class="safety-right">
+          <span id="dirty-info" class="dirty-info">No pending changes.</span>
+          <button id="btn-revert" class="btn-ghost" disabled>Revert</button>
+          <button id="btn-write" class="btn-write" disabled>Log write (dry-run)</button>
+        </div>
       </div>
-    </header>
 
-    <div id="banner" class="banner" hidden></div>
+      <div id="banner" class="banner" hidden>
+        <span id="banner-text"></span>
+        <button id="btn-banner-close" class="banner-close" aria-label="Dismiss message">×</button>
+      </div>
 
-    <main>
-      <section class="board-wrap">
-        <div class="view-tabs" role="tablist">
-          <button class="tab" data-view="perf">Performance</button>
-          <button class="tab" data-view="keymap">Keymap</button>
-          <button class="tab" data-view="fn">Fn layer</button>
-          <button class="tab" data-view="lighting">Lighting</button>
-          <span class="muted hint">The Fn layer is view-only.</span>
-        </div>
-        <div class="board-toolbar">
-          <span id="source" class="muted"></span>
-          <span class="spacer"></span>
-          <button id="btn-all" class="small">Select all</button>
-          <button id="btn-none" class="small">Select none</button>
-          <span class="muted hint">click · ctrl/shift-click to add · drag to paint</span>
-        </div>
-        <div id="board" class="board"></div>
-        <div class="legend">
-          <span class="lg-act">number = actuation (mm)</span>
-          <span class="lg-rt">↓/↑ = RT press / release (mm)</span>
-          <span class="lg-depth"><i class="swatch shallow"></i>shallow → <i class="swatch deep"></i>deep actuation</span>
-          <span class="lg-dirty"><i class="swatch dirty"></i>dashed orange + dot = changed, not written</span>
-        </div>
-      </section>
-
-      <aside class="panel">
-        <h2 class="perf-only">Selected: <span id="sel-count">0</span></h2>
-        <fieldset id="controls" class="perf-only" disabled>
-          <div class="ctl">
-            <label for="act">Actuation point <b id="act-val"></b></label>
-            <input type="range" id="act" />
-          </div>
-          <label class="check"><input type="checkbox" id="rt-on" /> Rapid Trigger</label>
-          <div id="rt-box">
-            <label class="check"><input type="checkbox" id="rt-sep" /> Separate press / release</label>
-            <div class="ctl" id="row-both">
-              <label for="sens">Sensitivity <b id="sens-val"></b></label>
-              <input type="range" id="sens" />
+      <!-- Zone 2: Main Stage (TKL Board + Focused Inspector) -->
+      <main class="stage">
+        <section class="board-stage">
+          <div class="stage-head">
+            <div class="view-tabs" role="tablist">
+              <button class="tab active" data-view="perf" role="tab">Performance</button>
+              <button class="tab" data-view="keymap" role="tab">Keymap</button>
+              <button class="tab" data-view="fn" role="tab">Fn layer</button>
+              <button class="tab" data-view="lighting" role="tab">Lighting</button>
             </div>
-            <div class="ctl" id="row-press" hidden>
-              <label for="press">Press sensitivity <b id="press-val"></b></label>
-              <input type="range" id="press" />
-            </div>
-            <div class="ctl" id="row-release" hidden>
-              <label for="release">Release sensitivity <b id="release-val"></b></label>
-              <input type="range" id="release" />
-            </div>
-            <label class="check" title="RT active over the whole travel, not only past the actuation point">
-              <input type="checkbox" id="rt-full" /> Full-travel RT
-            </label>
-            <p id="rt-warn" class="warn" hidden>Below 0.05 mm, finger jitter may register as a release.</p>
-          </div>
-        </fieldset>
-
-        <section id="assign" class="keymap-only">
-          <h2>Assign · selected <span id="assign-count">0</span></h2>
-          <p id="assign-current" class="muted"></p>
-          <label for="assign-key" class="muted">New function</label>
-          <select id="assign-key"></select>
-          <div id="assign-mods" class="mods" title="Hold these modifiers together with the key (e.g. Ctrl+C)"></div>
-          <p id="assign-note" class="warn" hidden></p>
-          <div class="write-row">
-            <button id="btn-assign-default">Reset to default</button>
-            <button id="btn-assign">Assign</button>
-          </div>
-        </section>
-
-        <section id="light-edit" class="lighting-only">
-          <h2>Lighting</h2>
-          <fieldset id="light-fields" disabled>
-            <label class="check"><input type="checkbox" id="light-on" /> Lighting on</label>
-            <label for="light-effect" class="muted">Effect</label>
-            <select id="light-effect"></select>
-            <div class="ctl" id="row-light-color">
-              <label for="light-color" id="light-color-label">Colour</label>
-              <div class="color-row">
-                <input type="color" id="light-color" />
-                <label class="check"><input type="checkbox" id="light-rainbow" /> Rainbow</label>
+            <div class="board-toolbar">
+              <span id="source" class="source-note"></span>
+              <div class="sel-actions">
+                <button id="btn-all" class="btn-small">Select all</button>
+                <button id="btn-none" class="btn-small">Select none</button>
               </div>
             </div>
-            <div class="ctl" id="row-light-bright">
-              <label for="light-bright">Brightness <b id="light-bright-val"></b></label>
-              <input type="range" id="light-bright" min="1" max="5" step="1" />
-            </div>
-            <div class="ctl" id="row-light-speed">
-              <label for="light-speed">Speed <b id="light-speed-val"></b></label>
-              <input type="range" id="light-speed" min="1" max="5" step="1" />
-            </div>
-            <div class="ctl" id="row-light-dir">
-              <label for="light-dir">Direction</label>
-              <select id="light-dir">
-                <option value="1">← / ↑</option>
-                <option value="0">→ / ↓</option>
-              </select>
-            </div>
-          </fieldset>
-          <p id="light-status" class="muted"></p>
-        </section>
-
-        <section id="kc-edit" class="lighting-only">
-          <h2>Per-key colours · selected <span id="kc-count">0</span></h2>
-          <div class="color-row">
-            <input type="color" id="kc-color" value="#ff0000" />
-            <button id="btn-kc-paint">Paint selected</button>
-            <button id="btn-kc-clear">Clear selected</button>
           </div>
-          <p id="kc-note" class="muted"></p>
-          <button id="btn-kc-custom" class="small">Use Custom effect</button>
+
+          <div class="board-frame">
+            <div id="board" class="board"></div>
+          </div>
+
+          <div class="stage-foot">
+            <div class="legend" id="board-legend">
+              <span><i class="swatch custom"></i>customized RT / actuation</span>
+              <span><i class="swatch selected"></i>selected</span>
+              <span><i class="swatch dirty"></i>pending write</span>
+              <span>number = actuation (mm) · ↓/↑ = RT press / release</span>
+            </div>
+            <span class="hint">Click · Ctrl/Shift-click to toggle · Drag to paint selection</span>
+          </div>
         </section>
 
-        <div class="write-row edit-only">
-          <button id="btn-revert" disabled>Revert changes</button>
-          <button id="btn-write" class="primary" disabled>Write</button>
+        <aside class="inspector" aria-label="Inspector">
+          <!-- Performance View -->
+          <div class="inspector-pane perf-only">
+            <div class="pane-head">
+              <h2>Performance</h2>
+              <span class="sel-badge"><span id="sel-count">0</span> selected</span>
+            </div>
+            <p class="pane-sub">Adjust actuation travel and Rapid Trigger sensitivity for selected keys.</p>
+
+            <fieldset id="controls" disabled>
+              <div class="ctl">
+                <div class="ctl-row">
+                  <label for="act">Actuation point</label>
+                  <b id="act-val" class="val-chip"></b>
+                </div>
+                <input type="range" id="act" class="aurora-range" />
+              </div>
+
+              <div class="card-group">
+                <label class="toggle-row">
+                  <input type="checkbox" id="rt-on" />
+                  <span>Rapid Trigger</span>
+                </label>
+
+                <div id="rt-box" class="rt-box">
+                  <label class="toggle-row">
+                    <input type="checkbox" id="rt-sep" />
+                    <span>Separate press / release</span>
+                  </label>
+
+                  <div class="ctl" id="row-both">
+                    <div class="ctl-row">
+                      <label for="sens">Sensitivity</label>
+                      <b id="sens-val" class="val-chip"></b>
+                    </div>
+                    <input type="range" id="sens" class="aurora-range" />
+                  </div>
+
+                  <div class="ctl" id="row-press" hidden>
+                    <div class="ctl-row">
+                      <label for="press">Press sensitivity</label>
+                      <b id="press-val" class="val-chip"></b>
+                    </div>
+                    <input type="range" id="press" class="aurora-range" />
+                  </div>
+
+                  <div class="ctl" id="row-release" hidden>
+                    <div class="ctl-row">
+                      <label for="release">Release sensitivity</label>
+                      <b id="release-val" class="val-chip"></b>
+                    </div>
+                    <input type="range" id="release" class="aurora-range" />
+                  </div>
+
+                  <label class="toggle-row" title="RT active over the whole travel, not only past the actuation point">
+                    <input type="checkbox" id="rt-full" />
+                    <span>Full-travel RT</span>
+                  </label>
+
+                  <p id="rt-warn" class="warn-box" hidden>Below 0.05 mm, finger jitter may register as a release.</p>
+                </div>
+              </div>
+            </fieldset>
+          </div>
+
+          <!-- Keymap View -->
+          <div class="inspector-pane keymap-only">
+            <div class="pane-head">
+              <h2>Keymap</h2>
+              <span class="sel-badge"><span id="assign-count">0</span> selected</span>
+            </div>
+            <p id="assign-current" class="pane-sub"></p>
+
+            <div class="ctl">
+              <label for="assign-filter" class="field-label">Filter keys</label>
+              <input id="assign-filter" type="search" class="input-field" placeholder="Search key or action (e.g. F13, Mute, PgUp)…" />
+            </div>
+
+            <div class="ctl">
+              <label for="assign-key" class="field-label">New function</label>
+              <select id="assign-key" class="select-field"></select>
+            </div>
+
+            <div class="ctl">
+              <span class="field-label">Modifiers</span>
+              <div id="assign-mods" class="mods" title="Hold these modifiers together with the key (e.g. Ctrl+C)"></div>
+            </div>
+
+            <p id="assign-note" class="warn-box" hidden></p>
+
+            <div class="pane-actions">
+              <button id="btn-assign-default" class="btn-elevated">Reset to default</button>
+              <button id="btn-assign" class="btn-cta">Assign</button>
+            </div>
+          </div>
+
+          <!-- Fn Layer View -->
+          <div class="inspector-pane fn-only">
+            <div class="pane-head">
+              <h2>Fn Layer</h2>
+              <span class="pill-ro">View-only</span>
+            </div>
+            <p class="pane-sub">
+              The ATO87 firmware ignores writes to the Fn-layer table. Select any key on the board to inspect its stored Fn binding.
+            </p>
+            <div id="fn-detail" class="card-group muted-note">Read from the board to inspect Fn-layer bindings.</div>
+          </div>
+
+          <!-- Lighting View -->
+          <div class="inspector-pane lighting-only">
+            <div class="pane-head">
+              <h2>Lighting</h2>
+            </div>
+
+            <fieldset id="light-fields" disabled>
+              <label class="toggle-row">
+                <input type="checkbox" id="light-on" />
+                <span>Lighting on</span>
+              </label>
+
+              <div class="ctl">
+                <label for="light-effect" class="field-label">Effect</label>
+                <select id="light-effect" class="select-field"></select>
+              </div>
+
+              <div class="ctl" id="row-light-color">
+                <label for="light-color" id="light-color-label" class="field-label">Colour</label>
+                <div class="color-row">
+                  <input type="color" id="light-color" class="color-swatch" />
+                  <label class="toggle-row inline"><input type="checkbox" id="light-rainbow" /> Rainbow</label>
+                </div>
+              </div>
+
+              <div class="ctl" id="row-light-bright">
+                <div class="ctl-row">
+                  <label for="light-bright">Brightness</label>
+                  <b id="light-bright-val" class="val-chip"></b>
+                </div>
+                <input type="range" id="light-bright" class="aurora-range" min="1" max="5" step="1" />
+              </div>
+
+              <div class="ctl" id="row-light-speed">
+                <div class="ctl-row">
+                  <label for="light-speed">Speed</label>
+                  <b id="light-speed-val" class="val-chip"></b>
+                </div>
+                <input type="range" id="light-speed" class="aurora-range" min="1" max="5" step="1" />
+              </div>
+
+              <div class="ctl" id="row-light-dir">
+                <label for="light-dir" class="field-label">Direction</label>
+                <select id="light-dir" class="select-field">
+                  <option value="1">← / ↑</option>
+                  <option value="0">→ / ↓</option>
+                </select>
+              </div>
+            </fieldset>
+            <p id="light-status" class="pane-sub"></p>
+
+            <div id="kc-edit" class="card-group">
+              <div class="pane-head compact">
+                <h3>Per-key colours</h3>
+                <span class="sel-badge"><span id="kc-count">0</span> selected</span>
+              </div>
+              <div class="color-row">
+                <input type="color" id="kc-color" class="color-swatch" value="#45b8ff" />
+                <button id="btn-kc-paint" class="btn-elevated">Paint selected</button>
+                <button id="btn-kc-clear" class="btn-ghost">Clear</button>
+              </div>
+              <p id="kc-note" class="pane-sub"></p>
+              <button id="btn-kc-custom" class="btn-small">Use Custom effect</button>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <!-- Zone 3: Drawers & Modals -->
+
+    <!-- Packet Log Drawer -->
+    <div id="drawer-log" class="drawer" hidden aria-hidden="true">
+      <div class="drawer-backdrop" data-close="drawer-log"></div>
+      <section class="drawer-panel" aria-label="Packet log">
+        <div class="drawer-head">
+          <div>
+            <h2>Packet log</h2>
+            <span id="stats" class="stats-line"></span>
+          </div>
+          <div class="drawer-actions">
+            <label class="toggle-row inline"><input type="checkbox" id="chk-rx" checked /> show RX</label>
+            <button id="btn-copy" class="btn-small">Copy</button>
+            <button id="btn-clear" class="btn-small">Clear</button>
+            <button class="btn-small" data-close="drawer-log">Close</button>
+          </div>
         </div>
-        <p id="dirty-info" class="muted edit-only"></p>
+        <div id="log" class="log"></div>
+      </section>
+    </div>
 
-        <section id="profiles" class="edit-only">
-          <h2>Profiles</h2>
-          <div class="profile-save">
-            <input id="profile-name" type="text" maxlength="40" placeholder="Profile name, e.g. Gaming" />
-            <button id="btn-profile-save">Save current</button>
-          </div>
-          <ul id="profile-list" class="profile-list"></ul>
-          <div class="write-row">
-            <button id="btn-profile-import" class="small">Import profile…</button>
-            <input type="file" id="file-profile" accept=".json,application/json" hidden />
-          </div>
-          <p class="muted hint">A profile is what the editor shows (incl. unwritten changes and the lighting colour). Loading fills the editor; Write sends it.</p>
-        </section>
+    <!-- Profiles Modal -->
+    <div id="modal-profiles" class="modal" hidden aria-hidden="true">
+      <div class="modal-backdrop" data-close="modal-profiles"></div>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="profiles-title">
+        <div class="modal-head">
+          <h2 id="profiles-title">Profiles</h2>
+          <button class="btn-small" data-close="modal-profiles">Close</button>
+        </div>
+        <p class="pane-sub">
+          A profile captures what the editor shows (RT, keymap, per-key colours, and lighting colour when known). Loading fills the editor; Write sends it.
+        </p>
+        <div class="profile-save">
+          <input id="profile-name" type="text" class="input-field" maxlength="40" placeholder="Profile name, e.g. Valorant" />
+          <button id="btn-profile-save" class="btn-cta">Save current</button>
+        </div>
+        <ul id="profile-list" class="profile-list"></ul>
+        <div class="modal-foot">
+          <button id="btn-profile-import" class="btn-elevated">Import profile…</button>
+          <input type="file" id="file-profile" accept=".json,application/json" hidden />
+        </div>
+      </section>
+    </div>
 
-        <h2 class="edit-only">Backup</h2>
-        <div class="write-row backup-row edit-only">
-          <button id="btn-backup-save" disabled title="Read from the board first">Save backup</button>
-          <button id="btn-backup-load">Load backup…</button>
+    <!-- Backup Modal -->
+    <div id="modal-backup" class="modal" hidden aria-hidden="true">
+      <div class="modal-backdrop" data-close="modal-backup"></div>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+        <div class="modal-head">
+          <h2 id="backup-title">Backup &amp; Restore</h2>
+          <button class="btn-small" data-close="modal-backup">Close</button>
+        </div>
+        <p id="backup-info" class="pane-sub">Real writes are locked until you save a backup of the board.</p>
+        <div class="modal-actions">
+          <button id="btn-backup-save" class="btn-cta" disabled>Save backup</button>
+          <button id="btn-backup-load" class="btn-elevated">Load backup…</button>
           <input type="file" id="file-backup" accept=".json,application/json" hidden />
         </div>
-        <p id="backup-info" class="muted edit-only">Real writes are locked until you save a backup of the board.</p>
+      </section>
+    </div>
 
-        <h2>Board info</h2>
+    <!-- Board Info & Factory Reset Modal -->
+    <div id="modal-info" class="modal" hidden aria-hidden="true">
+      <div class="modal-backdrop" data-close="modal-info"></div>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="info-title">
+        <div class="modal-head">
+          <h2 id="info-title">Board Info &amp; Recovery</h2>
+          <button class="btn-small" data-close="modal-info">Close</button>
+        </div>
         <dl id="info" class="info"><dt>—</dt><dd>not read yet</dd></dl>
-
-        <details class="danger">
-          <summary>Factory reset</summary>
-          <p>
-            Sends <code>AA 0F FF</code>, the same packet as the official site's Reset button. It resets
-            keymap, RT, lighting and macros. Calibration is kept.
+        <div class="danger-zone">
+          <h3>Factory reset</h3>
+          <p class="pane-sub">
+            Sends <code>AA 0F FF</code>, the same packet as the official site's Reset button. It resets keymap, RT, lighting and macros. Calibration is kept.
           </p>
-          <button id="btn-reset" disabled>Factory reset…</button>
-        </details>
-      </aside>
-    </main>
+          <button id="btn-reset" class="btn-danger" disabled>Factory reset…</button>
+        </div>
+      </section>
+    </div>
 
-    <section class="log-wrap">
-      <div class="log-head">
-        <h2>Packet log</h2>
-        <label class="check"><input type="checkbox" id="chk-rx" checked /> show RX</label>
-        <span id="stats" class="muted hint"></span>
-        <span class="spacer"></span>
-        <button id="btn-copy" class="small">Copy</button>
-        <button id="btn-clear" class="small">Clear</button>
-      </div>
-      <div id="log" class="log"></div>
-    </section>
+    <!-- Custom Safety Confirmation Modal -->
+    <div id="modal-confirm" class="modal" hidden aria-hidden="true">
+      <div class="modal-backdrop"></div>
+      <section class="modal-card confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <div class="modal-head">
+          <h2 id="confirm-title">Confirm</h2>
+        </div>
+        <p id="confirm-message" class="confirm-message"></p>
+        <div id="confirm-input-wrap" class="ctl" hidden>
+          <label for="confirm-input" id="confirm-input-label" class="field-label"></label>
+          <input id="confirm-input" type="text" class="input-field" autocomplete="off" />
+        </div>
+        <div class="modal-foot">
+          <button id="confirm-cancel" class="btn-ghost">Cancel</button>
+          <button id="confirm-ok" class="btn-cta">Confirm</button>
+        </div>
+      </section>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
