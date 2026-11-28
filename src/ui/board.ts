@@ -11,6 +11,21 @@ export function mountBoard(store: DriverStore): () => void {
   board.style.setProperty('--w', String(LAYOUT_WIDTH));
   board.style.setProperty('--h', String(LAYOUT_HEIGHT));
 
+  // Key size follows the space actually available: frame inner width ÷ keyboard width in key units.
+  // Clamped so keys stay readable when narrow and don't get silly on huge screens.
+  const MIN_U = 36;
+  const MAX_U = 84;
+  const frame = board.parentElement!;
+  function fitBoard(): void {
+    const cs = getComputedStyle(frame);
+    const inner = frame.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const u = Math.max(MIN_U, Math.min(MAX_U, Math.floor(inner / LAYOUT_WIDTH)));
+    board.style.setProperty('--u', `${u}px`);
+    board.dataset.size = u < 48 ? 'sm' : u < 64 ? 'md' : 'lg';
+  }
+  new ResizeObserver(fitBoard).observe(frame);
+  fitBoard();
+
   for (const k of KEYS) {
     const el = document.createElement('div');
     el.className = 'key';
@@ -74,7 +89,7 @@ export function mountBoard(store: DriverStore): () => void {
 
       (el.querySelector('.act') as HTMLElement).textContent = rawToMm(act);
       (el.querySelector('.rt') as HTMLElement).textContent = hasRt
-        ? `↓${rawToMm(r.press).slice(1)} ↑${rawToMm(r.release).slice(1)}${r.flags & RtFlag.FullTravel ? ' ∞' : ''}`
+        ? `↓${rawToMm(r.press).slice(1)}↑${rawToMm(r.release).slice(1)}${r.flags & RtFlag.FullTravel ? '∞' : ''}`
         : '';
 
       el.classList.toggle('selected', store.selected.has(k.idx));
