@@ -1,4 +1,4 @@
-import { FN_KEY_INDEX, MODIFIERS, PICKER_GROUPS, type KeyAction } from '../keymap';
+import { FN_KEY_INDEX, MODIFIERS, PICKER_GROUPS, actionLabel, type KeyAction } from '../keymap';
 import { CUSTOM_EFFECT, EFFECTS, WRITABLE_EFFECTS, effectName, type LightingState } from '../lighting';
 import { RtFlag, decodeRT, rawToMm, rtEnabled } from '../protocol';
 import type { DriverStore } from '../store';
@@ -9,6 +9,7 @@ function common<T>(vals: T[]): T | undefined {
 }
 
 const hex2 = (n: number) => n.toString(16).padStart(2, '0');
+
 
 export function mountInspector(store: DriverStore): () => void {
   // ---- Performance controls
@@ -61,30 +62,47 @@ export function mountInspector(store: DriverStore): () => void {
 
   // ---- Keymap controls
   const assignFilter = $<HTMLInputElement>('assign-filter');
-  const assignSel = $<HTMLSelectElement>('assign-key');
+  const assignGrid = $('assign-grid');
   const modContainer = $('assign-mods');
+  /** The picked new function, as "Group|index" into PICKER_GROUPS ('' = none). */
+  let picked = '';
 
   function populateAssignOptions(query: string): void {
-    const prev = assignSel.value;
     const q = query.trim().toLowerCase();
-    assignSel.replaceChildren();
+    assignGrid.replaceChildren();
     for (const g of PICKER_GROUPS) {
       const matches = g.items
         .map((it, i) => ({ it, i }))
         .filter(({ it }) => !q || it.label.toLowerCase().includes(q) || g.group.toLowerCase().includes(q));
       if (!matches.length) continue;
-      const og = document.createElement('optgroup');
-      og.label = g.group;
+      const group = document.createElement('div');
+      group.className = 'picker-group';
+      const label = document.createElement('div');
+      label.className = 'picker-group-label';
+      label.textContent = g.group;
+      const keys = document.createElement('div');
+      keys.className = 'picker-keys';
       for (const { it, i } of matches) {
-        const o = document.createElement('option');
-        o.value = `${g.group}|${i}`;
-        o.textContent = it.label;
-        og.appendChild(o);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pick';
+        b.dataset.value = `${g.group}|${i}`;
+        b.textContent = it.label;
+        b.setAttribute('role', 'option');
+        b.onclick = () => {
+          picked = b.dataset.value!;
+          store.notify();
+        };
+        keys.appendChild(b);
       }
-      assignSel.appendChild(og);
+      group.append(label, keys);
+      assignGrid.appendChild(group);
     }
-    if (prev && [...assignSel.options].some((o) => o.value === prev)) {
-      assignSel.value = prev;
+    if (!assignGrid.childElementCount) {
+      const empty = document.createElement('p');
+      empty.className = 'pane-sub';
+      empty.textContent = 'Nothing matches that search.';
+      assignGrid.appendChild(empty);
     }
   }
   populateAssignOptions('');
@@ -94,14 +112,15 @@ export function mountInspector(store: DriverStore): () => void {
     label.className = 'check';
     const cb = document.createElement('input');
     cb.type = 'checkbox';
+    cb.onchange = () => store.notify();
     label.append(cb, ` ${m}`);
     modContainer.appendChild(label);
     return cb;
   });
 
   function pickedAction(): KeyAction | null {
-    if (!assignSel.value) return null;
-    const [g, i] = assignSel.value.split('|');
+    if (!picked) return null;
+    const [g, i] = picked.split('|');
     const a = PICKER_GROUPS.find((x) => x.group === g)?.items[Number(i)]?.action;
     if (!a) return null;
     if (a.kind !== 'key') return a;
@@ -114,7 +133,6 @@ export function mountInspector(store: DriverStore): () => void {
     populateAssignOptions(assignFilter.value);
     store.notify();
   };
-  assignSel.onchange = () => store.notify();
   $('btn-assign').onclick = () => {
     const a = pickedAction();
     if (a) store.assignKeymap(a);
@@ -219,9 +237,17 @@ export function mountInspector(store: DriverStore): () => void {
     const table = store.kmWork.keymap;
     const targets = store.assignTargets('keymap');
     $('assign-count').textContent = String(store.selected.size);
-    const media = assignSel.value.startsWith('Media|');
+    const media = picked.startsWith('Media|');
     modBoxes.forEach((cb) => (cb.disabled = media));
-    ($('btn-assign') as HTMLButtonElement).disabled = store.busy || !table || !targets.length || !assignSel.value;
+    assignGrid.querySelectorAll<HTMLButtonElement>('.pick').forEach((b) => {
+      const on = b.dataset.value === picked;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    const btn = $<HTMLButtonElement>('btn-assign');
+    btn.disabled = store.busy || !table || !targets.length || !picked;
+    const pa = pickedAction();
+    btn.textContent = pa ? `Assign ${actionLabel(pa)}` : 'Pick a key on the right';
     ($('btn-assign-default') as HTMLButtonElement).disabled = store.busy || !table || !targets.length;
 
     const note = $('assign-note');
@@ -255,6 +281,7 @@ export function mountInspector(store: DriverStore): () => void {
   function renderLighting(): void {
     const s = store.lightWork;
     ($('light-fields') as HTMLFieldSetElement).disabled = !s || store.busy;
+    for (const el of [lOn, lBright, lSpeed]) el.disabled = !s || store.busy;
     if (!s) {
       $('light-status').textContent = 'Read from the board first.';
     } else {
