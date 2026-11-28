@@ -21,7 +21,8 @@ export function mountBoard(store: DriverStore): () => void {
     const inner = frame.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const u = Math.max(MIN_U, Math.min(MAX_U, Math.floor(inner / LAYOUT_WIDTH)));
     board.style.setProperty('--u', `${u}px`);
-    board.dataset.size = u < 48 ? 'sm' : u < 64 ? 'md' : 'lg';
+    // 'sm' hides the RT line: '↓.10↑.10∞' needs about 43px of text room, which keys under ~58px don't have.
+    board.dataset.size = u < 58 ? 'sm' : u < 70 ? 'md' : 'lg';
   }
   new ResizeObserver(fitBoard).observe(frame);
   fitBoard();
@@ -189,8 +190,11 @@ export function mountBoard(store: DriverStore): () => void {
     }
   }
 
+  const VIEW_TITLES: Record<View, string> = { perf: 'Performance', keymap: 'Remap', fn: 'Fn layer', lighting: 'Lighting' };
+
   return function renderBoard(): void {
     document.body.dataset.view = store.view;
+    $('view-title').textContent = VIEW_TITLES[store.view];
     document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === store.view);
     });
