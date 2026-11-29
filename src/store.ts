@@ -1,4 +1,14 @@
-import { backupFileName, makeBackup, parseBackup, type BackupFile } from './backup';
+import {
+  backupFileName,
+  boardFingerprint,
+  findKnownBackup,
+  makeBackup,
+  parseBackup,
+  rememberBackup,
+  type BackupFile,
+  type BackupTables,
+  type KnownBackup,
+} from './backup';
 import { HeKeyboard, type LogEntry } from './hid';
 import {
   FN_KEY_INDEX,
@@ -110,6 +120,8 @@ export class DriverStore {
   confirmedRealWrite = false;
   boardFirmware = '';
   backupSaved = false;
+  /** A backup the user saved or loaded earlier whose contents equal the board as last read (auto-unlock). */
+  backupMatch: KnownBackup | null = null;
   view: View = 'perf';
 
   readonly boardTables: {
@@ -207,6 +219,32 @@ export class DriverStore {
       });
     }
     return t;
+  }
+
+  /** The board's tables exactly as a backup made now would contain them. */
+  private boardBackupTables(): BackupTables {
+    const t = this.boardTables;
+    return {
+      rt: this.baseline,
+      ...(t.keymap && { keymap: t.keymap }),
+      ...(t.fn && { fn: t.fn }),
+      ...(t.lighting && { lighting: t.lighting }),
+      ...(t.colors && { colors: t.colors }),
+    };
+  }
+
+  /**
+   * If the board (as just read) is byte-identical to a backup the user already has, live writes don't
+   * need a new backup: unlock and say which one. A mismatch never re-locks an unlocked session.
+   */
+  private async checkKnownBackup(): Promise<void> {
+    if (!this.rtFromBoard || !this.kb.device) return;
+    const found = findKnownBackup(localStorage, this.profilePid(), await boardFingerprint(this.boardBackupTables()));
+    this.backupMatch = found;
+    if (found && !this.backupSaved) {
+      this.backupSaved = true;
+      this.addLog({ time: Date.now(), kind: 'info', text: `board matches existing backup ${found.filename} (${found.createdAt}): live writes unlocked without a new backup` });
+    }
   }
 
   isProbeOnly(): boolean {
@@ -472,11 +510,13 @@ export class DriverStore {
       singleKeyWakeup: Boolean(settings.singleKeyWakeup),
       sleepTimer: settings.sleepTimer,
     };
+    await this.checkKnownBackup();
   }
 
   private async onConnected(): Promise<void> {
     this.loadRememberedLight();
     this.backupSaved = false;
+    this.backupMatch = null;
     const pid = this.kb.productId;
     if (pid !== null && MODELS[pid]) this.model = MODELS[pid];
     this.notify();
@@ -660,15 +700,8 @@ export class DriverStore {
     let result: { file: BackupFile; filename: string } | null = null;
     await this.withBusy(async () => {
       if (!this.rtFromBoard || !this.kb.device) throw new Error('Read from the board first.');
-      const t = this.boardTables;
       const file = await makeBackup(
-        {
-          rt: this.baseline,
-          ...(t.keymap && { keymap: t.keymap }),
-          ...(t.fn && { fn: t.fn }),
-          ...(t.lighting && { lighting: t.lighting }),
-          ...(t.colors && { colors: t.colors }),
-        },
+        this.boardBackupTables(),
         {
           vendorId: this.kb.device.vendorId,
           productId: this.kb.device.productId,
@@ -678,6 +711,9 @@ export class DriverStore {
       );
       const filename = backupFileName(file);
       this.backupSaved = true;
+      const known = { sha256: file.sha256, filename, createdAt: file.createdAt };
+      rememberBackup(localStorage, this.profilePid(), known);
+      this.backupMatch = known;
       this.addLog({ time: Date.now(), kind: 'info', text: `backup saved: ${filename} sha256 ${file.sha256}` });
       result = { file, filename };
     });
@@ -687,6 +723,11 @@ export class DriverStore {
   async loadBackupText(text: string, fileName: string): Promise<void> {
     await this.withBusy(async () => {
       const { tables, meta } = await parseBackup(text);
+      if (meta.version === 2) {
+        // Loading proves the user has this file; remember it. It unlocks writes only if it equals the board now.
+        rememberBackup(localStorage, meta.productId, { sha256: await boardFingerprint(tables), filename: fileName, createdAt: meta.createdAt });
+        if (this.kb.connected && meta.productId === this.kb.productId) await this.checkKnownBackup();
+      }
       if (this.kb.connected && meta.productId !== this.kb.productId) {
         throw new Error(
           `This backup is from PID 0x${meta.productId.toString(16)}, but the connected board is 0x${this.kb.productId?.toString(16)}.`,

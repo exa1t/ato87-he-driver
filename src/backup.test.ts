@@ -90,3 +90,37 @@ describe('backup files v1 (Phase 2, RT only) still load', () => {
     await expect(parseBackup(JSON.stringify({ ...f, rtTable: f.rtTable.replace(/^\S\S/, '03') }))).rejects.toThrow(/Checksum/);
   });
 });
+
+import { boardFingerprint, findKnownBackup, listKnownBackups, rememberBackup } from './backup';
+
+describe('known backups (auto-unlock)', () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  };
+
+  it('the board fingerprint equals the sha256 of a backup of the same tables (date/meta do not matter)', async () => {
+    const t = allTables();
+    const file = await makeBackup(t, meta, new Date('2026-11-01T00:00:00Z'));
+    expect(await boardFingerprint(t)).toBe(file.sha256);
+  });
+
+  it('any change to the board changes the fingerprint', async () => {
+    const t = allTables();
+    const before = await boardFingerprint(t);
+    t.rt[49 * 8 + 2] = 0x33; // one actuation byte
+    expect(await boardFingerprint(t)).not.toBe(before);
+    expect(await boardFingerprint({ rt: t.rt })).not.toBe(await boardFingerprint(t)); // missing tables differ too
+  });
+
+  it('remembers, de-duplicates, finds, and keeps keyboards apart', () => {
+    const s = mem();
+    rememberBackup(s, 0x8051, { sha256: 'aa', filename: 'one.json', createdAt: '2026-11-27' });
+    rememberBackup(s, 0x8051, { sha256: 'bb', filename: 'two.json', createdAt: '2026-11-28' });
+    rememberBackup(s, 0x8051, { sha256: 'aa', filename: 'one-again.json', createdAt: '2026-11-29' });
+    expect(listKnownBackups(s, 0x8051).map((b) => b.filename)).toEqual(['one-again.json', 'two.json']);
+    expect(findKnownBackup(s, 0x8051, 'bb')?.filename).toBe('two.json');
+    expect(findKnownBackup(s, 0x8051, 'cc')).toBeNull();
+    expect(findKnownBackup(s, 0x8030, 'aa')).toBeNull();
+  });
+});

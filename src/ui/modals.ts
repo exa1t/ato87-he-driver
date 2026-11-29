@@ -296,6 +296,13 @@ export function mountModals(store: DriverStore): () => void {
     ($('btn-backup-load') as HTMLButtonElement).disabled = store.busy;
     if (!store.backupSaved && !store.rtFromBoard) {
       $('backup-info').textContent = 'Real writes are locked until you read from the board and save a backup.';
+    } else if (store.backupMatch && !$('backup-info').textContent.startsWith('Saved ')) {
+      $('backup-info').textContent =
+        `The board matches your backup ${store.backupMatch.filename} from ${store.backupMatch.createdAt.slice(0, 10)}, ` +
+        'so live writes are unlocked without saving a new one. Keep that file: it is your undo.';
+    } else if (!store.backupSaved) {
+      $('backup-info').textContent =
+        'The board does not match any backup saved in this browser (it may have changed). Save a new backup to unlock live writes.';
     }
     const badge = $('backup-badge');
     badge.className = `badge-dot ${store.backupSaved ? 'ok' : 'warn'}`;

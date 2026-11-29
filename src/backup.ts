@@ -137,3 +137,46 @@ export async function parseBackup(text: string): Promise<ParsedBackup> {
   }
   return { tables: tables as BackupTables, meta };
 }
+
+// ---------------------------------------------------------------- known backups (auto-unlock)
+
+/**
+ * Fingerprint of a set of board tables: the same SHA-256 a backup file of these tables carries
+ * (it covers only the table contents, not the date or device fields). So "the board fingerprint
+ * equals a saved backup's sha256" means "a backup of exactly this board state was saved".
+ */
+export async function boardFingerprint(tables: BackupTables): Promise<string> {
+  return (await makeBackup(tables, { vendorId: 0, productId: 0, productName: '', firmware: '' }, new Date(0))).sha256;
+}
+
+export interface KnownBackup {
+  sha256: string;
+  filename: string;
+  createdAt: string;
+}
+
+const KNOWN_MAX = 30;
+const knownKey = (pid: number) => `ato87.knownBackups.${pid.toString(16)}`;
+
+export function listKnownBackups(storage: Pick<Storage, 'getItem'>, pid: number): KnownBackup[] {
+  try {
+    const v = JSON.parse(storage.getItem(knownKey(pid)) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.sha256 === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Remember a backup the user saved or loaded (newest first, de-duplicated by checksum). */
+export function rememberBackup(storage: Pick<Storage, 'getItem' | 'setItem'>, pid: number, b: KnownBackup): void {
+  const list = [b, ...listKnownBackups(storage, pid).filter((x) => x.sha256 !== b.sha256)].slice(0, KNOWN_MAX);
+  try {
+    storage.setItem(knownKey(pid), JSON.stringify(list));
+  } catch {
+    /* storage unavailable: the user just saves a backup each session, as before */
+  }
+}
+
+export function findKnownBackup(storage: Pick<Storage, 'getItem'>, pid: number, sha256: string): KnownBackup | null {
+  return listKnownBackups(storage, pid).find((x) => x.sha256 === sha256) ?? null;
+}
