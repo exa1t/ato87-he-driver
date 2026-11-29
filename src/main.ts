@@ -45,9 +45,11 @@ function renderTopAndSafety(): void {
 
   $('backup-gate-text').textContent = store.kb.dryRun
     ? 'Writes are simulated in the packet log only.'
-    : store.backupSaved
-      ? 'Backup verified for this session. Live writes armed.'
-      : 'Save a backup first to unlock live writes.';
+    : store.backupMatch
+      ? `Board matches your backup ${store.backupMatch.filename} (${store.backupMatch.createdAt.slice(0, 10)}). Live writes armed.`
+      : store.backupSaved
+        ? 'Backup saved this session. Live writes armed.'
+        : 'Save a backup first to unlock live writes (or load one that matches the board).';
 
   const pending = store.getPendingSummary();
   const dirtyEl = $('dirty-info');
