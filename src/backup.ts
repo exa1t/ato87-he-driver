@@ -10,6 +10,7 @@
  * (validators, confirmation, read-back) sends them.
  */
 import { hex2 } from './protocol';
+import { fileStamp } from './time';
 
 export const BACKUP_FORMAT = 'ato87-rt-backup';
 export const BACKUP_VERSION = 2;
@@ -80,9 +81,9 @@ export async function makeBackup(tables: BackupTables, meta: BackupMeta, now = n
   };
 }
 
+/** File name with the LOCAL time it was made (the file itself stores UTC). */
 export function backupFileName(b: { createdAt: string; productId: number }): string {
-  const t = b.createdAt.replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-  return `ato87-backup-${b.productId.toString(16)}-${t}.json`;
+  return `ato87-backup-${b.productId.toString(16)}-${fileStamp(new Date(b.createdAt))}.json`;
 }
 
 function parseHexTable(name: string, text: unknown, size: number): Uint8Array {
