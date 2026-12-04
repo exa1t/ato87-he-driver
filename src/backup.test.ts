@@ -28,7 +28,12 @@ describe('backup files v2 (all tables)', () => {
     const { tables, meta: m } = await parseBackup(JSON.stringify(file));
     expect(tables).toEqual(t);
     expect(m).toMatchObject({ ...meta, version: 2 });
-    expect(backupFileName(file)).toBe('ato87-backup-8051-20261127-120000.json');
+    // File name uses LOCAL time; the file itself keeps UTC.
+    const local = new Date('2026-11-27T12:00:00Z');
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${local.getFullYear()}${p2(local.getMonth() + 1)}${p2(local.getDate())}-${p2(local.getHours())}${p2(local.getMinutes())}00`;
+    expect(backupFileName(file)).toBe(`ato87-backup-8051-${stamp}.json`);
+    expect(file.createdAt).toBe('2026-11-27T12:00:00.000Z');
   });
 
   it('works with only the RT table (keymap/lighting not read)', async () => {

@@ -10,6 +10,7 @@ import {
   type KnownBackup,
 } from './backup';
 import { HeKeyboard, type LogEntry } from './hid';
+import { formatWhen, localTimestamp, utcOffsetLabel } from './time';
 import {
   FN_KEY_INDEX,
   actionLabel,
@@ -192,8 +193,9 @@ export class DriverStore {
   formatLogText(includeRx: boolean): string {
     return this.log
       .filter((e) => e.kind !== 'rx' || includeRx)
-      .map((e) => `${new Date(e.time).toISOString()} ${e.kind} ${e.text}${e.bytes ? `\n  ${toHex(e.bytes)}` : ''}`)
-      .join('\n');
+      .map((e) => `${localTimestamp(new Date(e.time))} ${e.kind} ${e.text}${e.bytes ? `\n  ${toHex(e.bytes)}` : ''}`)
+      .join('\n')
+      .replace(/^/, `# times are local (${utcOffsetLabel(new Date())})\n`);
   }
 
   setBanner(msg: string, kind: 'error' | 'info' = 'error'): void {
@@ -243,7 +245,7 @@ export class DriverStore {
     this.backupMatch = found;
     if (found && !this.backupSaved) {
       this.backupSaved = true;
-      this.addLog({ time: Date.now(), kind: 'info', text: `board matches existing backup ${found.filename} (${found.createdAt}): live writes unlocked without a new backup` });
+      this.addLog({ time: Date.now(), kind: 'info', text: `board matches existing backup ${found.filename} (${formatWhen(found.createdAt)}): live writes unlocked without a new backup` });
     }
   }
 
@@ -746,11 +748,11 @@ export class DriverStore {
         this.boardTables.lighting = tables.lighting?.slice() ?? this.boardTables.lighting;
         this.boardTables.colors = tables.colors?.slice() ?? this.boardTables.colors;
         this.colorWork = this.boardTables.colors?.slice() ?? null;
-        this.setBanner(`Viewing backup from ${meta.createdAt} (not connected, nothing will be written).`, 'info');
+        this.setBanner(`Viewing backup from ${formatWhen(meta.createdAt)} (not connected, nothing will be written).`, 'info');
       } else {
         const count = (fn: (i: number) => boolean) => KEYS.filter((k) => fn(k.idx)).length;
         this.setBanner(
-          `Backup v${meta.version} from ${meta.createdAt} loaded into the editor: ${count((i) => this.isRtDirty(i))} RT, ` +
+          `Backup v${meta.version} from ${formatWhen(meta.createdAt)} loaded into the editor: ${count((i) => this.isRtDirty(i))} RT, ` +
             `${count((i) => this.isKmDirty('keymap', i))} keymap and ${count((i) => this.isKmDirty('fn', i))} Fn-layer key(s) differ from the board ` +
             '(dashed outline)' +
             (this.isLightDirty() ? ', and the lighting effect differs' : '') +
@@ -762,7 +764,7 @@ export class DriverStore {
       this.addLog({
         time: Date.now(),
         kind: 'info',
-        text: `backup loaded: ${fileName} (${meta.productName}, fw ${meta.firmware}, ${meta.createdAt})`,
+        text: `backup loaded: ${fileName} (${meta.productName}, fw ${meta.firmware}, ${formatWhen(meta.createdAt)})`,
       });
     });
   }

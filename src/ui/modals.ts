@@ -1,6 +1,7 @@
 import type { LogEntry } from '../hid';
 import { profileFileName } from '../profile';
 import { toHex } from '../protocol';
+import { formatWhen } from '../time';
 import type { DriverStore } from '../store';
 import { $, downloadJson } from './dom';
 
@@ -214,7 +215,7 @@ export function mountModals(store: DriverStore): () => void {
       name.title = p.name;
       const date = document.createElement('span');
       date.className = 'pdate';
-      date.textContent = p.createdAt.slice(0, 10);
+      date.textContent = formatWhen(p.createdAt);
 
       const mk = (label: string, cls: string, fn: () => void) => {
         const b = document.createElement('button');
@@ -298,7 +299,7 @@ export function mountModals(store: DriverStore): () => void {
       $('backup-info').textContent = 'Real writes are locked until you read from the board and save a backup.';
     } else if (store.backupMatch && !$('backup-info').textContent.startsWith('Saved ')) {
       $('backup-info').textContent =
-        `The board matches your backup ${store.backupMatch.filename} from ${store.backupMatch.createdAt.slice(0, 10)}, ` +
+        `The board matches your backup ${store.backupMatch.filename} from ${formatWhen(store.backupMatch.createdAt)},` +
         'so live writes are unlocked without saving a new one. Keep that file: it is your undo.';
     } else if (!store.backupSaved) {
       $('backup-info').textContent =
